@@ -1,5 +1,5 @@
-import { describe, expect, test } from '@jest/globals'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 import { AppRoutes } from '../src/AppRoutes'
@@ -15,27 +15,68 @@ function renderWithRoute(initialEntry = '/') {
   )
 }
 
-describe('каркас курсового приложения', () => {
-  test('показывает план на день, задачи и сводку на главной странице', () => {
+describe('MVP планировщика задач', () => {
+  const originalNotification = globalThis.Notification
+
+  beforeEach(() => {
+    localStorage.clear()
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date('2026-12-04T09:00:00'))
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+    globalThis.Notification = originalNotification
+  })
+
+  test('показывает план на выбранный день и пересчитывает расписание при смене даты', () => {
     renderWithRoute('/')
     expect(screen.getByRole('heading', { name: 'План на день' })).toBeInTheDocument()
     expect(screen.getByText('Утренняя зарядка')).toBeInTheDocument()
-    const morningTask = screen.getByText('Утренняя зарядка').closest('article')
-
-    expect(morningTask).toHaveTextContent('Каждый день')
+    expect(screen.getByText('Подготовить план на день')).toBeInTheDocument()
     expect(screen.getByText('1 из 5 задач выполнено')).toBeInTheDocument()
     expect(screen.getByText('Уведомления вкл.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Завтра →' }))
+    expect(screen.queryByText('Подготовить план на день')).not.toBeInTheDocument()
+    expect(screen.queryByText('Изучить TypeScript')).not.toBeInTheDocument()
+    expect(screen.getByText('Утренняя зарядка')).toBeInTheDocument()
+    expect(screen.getByText('0 из 2 задач выполнено')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сегодня' }))
+    expect(screen.getByText('1 из 5 задач выполнено')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '← Вчера' }))
+    expect(screen.getByText('Пока нет задач')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Дата расписания'), { target: { value: '2026-12-04' } })
+    expect(screen.getByText('1 из 5 задач выполнено')).toBeInTheDocument()
   })
 
-  test('переходит на страницу создания задачи и добавляет новую задачу', () => {
-    renderWithRoute('/')
+  test('выполняет основной сценарий создания задачи с датой, повтором и напоминанием и сохраняет в localStorage', () => {
+    const firstRender = renderWithRoute('/')
+
     fireEvent.click(screen.getByRole('link', { name: 'Новая задача' }))
     expect(screen.getByRole('heading', { name: 'Новая задача' })).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Название задачи'), { target: { value: 'Сделать лабораторную' } })
+
+    fireEvent.change(screen.getByLabelText('Название задачи'), { target: { value: 'Созвон с командой' } })
     fireEvent.change(screen.getByLabelText('Время'), { target: { value: '11:20' } })
+    fireEvent.change(screen.getByLabelText('Дата начала'), { target: { value: '2026-12-04' } })
+    fireEvent.change(screen.getByLabelText('Повтор'), { target: { value: 'weekdays' } })
+    fireEvent.change(screen.getByLabelText('Напоминание'), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: /Добавить задачу/ }))
-    expect(screen.getByRole('heading', { name: 'Сделать лабораторную' })).toBeInTheDocument()
+
+    expect(screen.getByRole('heading', { name: 'Созвон с командой' })).toBeInTheDocument()
     expect(screen.getByText('11:20')).toBeInTheDocument()
+    expect(screen.getByText('За 5 мин.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Повторы' }))
+    expect(screen.getByText('11:20 — Созвон с командой')).toBeInTheDocument()
+
+    firstRender.unmount()
+
+    renderWithRoute('/')
+    expect(screen.getByText('Созвон с командой')).toBeInTheDocument()
   })
 
   test('обновляет отметку выполнения и сводку на главной странице', () => {
@@ -44,27 +85,48 @@ describe('каркас курсового приложения', () => {
     expect(screen.getByText('2 из 5 задач выполнено')).toBeInTheDocument()
   })
 
-  test('открывает параметризованный маршрут задачи, страницу повторов, уведомлений и 404', () => {
-    renderWithRoute('/tasks/task-1')
-    expect(screen.getByRole('heading', { name: 'Утренняя зарядка' })).toBeInTheDocument()
-    expect(screen.getByText('Правило повторения')).toBeInTheDocument()
+  test('обрабатывает отказ в браузерных уведомлениях и запускает встроенное напоминание по таймеру', async () => {
+    const mockNotification = jest.fn()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Вернуть в план' }))
-    expect(screen.getByText('Запланирована')).toBeInTheDocument()
+    Object.defineProperty(mockNotification, 'permission', { value: 'default', configurable: true })
+    Object.defineProperty(mockNotification, 'requestPermission', {
+      value: jest.fn(async () => 'denied' as NotificationPermission),
+    })
+    Object.defineProperty(globalThis, 'Notification', {
+      configurable: true,
+      writable: true,
+      value: mockNotification,
+    })
 
-    fireEvent.click(screen.getByRole('link', { name: 'Повторы' }))
-    expect(screen.getByRole('heading', { name: /Повторяющиеся задачи/ })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('link', { name: 'Уведомления' }))
+    renderWithRoute('/notifications')
     expect(screen.getByRole('heading', { name: 'Уведомления на сегодня' })).toBeInTheDocument()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Запросить разрешение браузера' }))
+    })
+
+    expect(screen.getByText(/Браузер запретил системные уведомления/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить уведомление сейчас' }))
+    expect(screen.getByText('Напоминание в приложении')).toBeInTheDocument()
+
+    act(() => {
+      jest.advanceTimersByTime(45 * 60_000)
+    })
+
+    expect(screen.getAllByText(/Изучить TypeScript/).length).toBeGreaterThanOrEqual(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Приостановить напоминания' }))
+    expect(screen.getByText('Уведомления выкл.')).toBeInTheDocument()
   })
 
-  test('показывает сообщение, если задача по id не найдена', () => {
-    renderWithRoute('/tasks/non-existent')
+  test('показывает сообщение, если задача по id не найдена, и страницу 404', () => {
+    const missingTaskRender = renderWithRoute('/tasks/non-existent')
+
     expect(screen.getByRole('heading', { name: /не найдена/ })).toBeInTheDocument()
-  })
+    missingTaskRender.unmount()
 
-  test('показывает страницу 404 для неизвестного маршрута', () => {
     renderWithRoute('/unknown-page')
     expect(screen.getByRole('heading', { name: 'Страница не найдена' })).toBeInTheDocument()
   })

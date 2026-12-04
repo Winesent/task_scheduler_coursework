@@ -2,10 +2,11 @@ import { NotificationBadge, RepeatRulePreview } from '@my-app/ui-library'
 import { Link, useParams } from 'react-router-dom'
 
 import { useTasks } from '../context/tasksContext'
+import { formatDisplayDate, formatReminderLead, isTaskCompletedOnDate } from '../domain/schedule'
 
 export function TaskDetailsPage() {
   const { taskId } = useParams<{ taskId: string }>()
-  const { tasks, changeTaskCompletion } = useTasks()
+  const { tasks, selectedDate, changeTaskCompletion, notificationsEnabled } = useTasks()
   const task = tasks.find((item) => item.id === taskId)
 
   if (!task) {
@@ -27,6 +28,8 @@ export function TaskDetailsPage() {
     )
   }
 
+  const completed = isTaskCompletedOnDate(task, selectedDate)
+
   return (
     <div className="page-stack">
       <section className="panel">
@@ -35,7 +38,7 @@ export function TaskDetailsPage() {
             <p className="eyebrow">КАРТОЧКА ЗАДАЧИ</p>
             <h2>{task.title}</h2>
           </div>
-          <NotificationBadge count={task.completed ? 0 : 1} enabled={!task.completed} />
+          <NotificationBadge count={completed ? 0 : 1} enabled={notificationsEnabled && !completed} />
         </div>
 
         <dl className="details-grid">
@@ -44,8 +47,16 @@ export function TaskDetailsPage() {
             <dd>{task.time}</dd>
           </div>
           <div>
-            <dt>Статус</dt>
-            <dd>{task.completed ? 'Выполнена' : 'Запланирована'}</dd>
+            <dt>Дата начала</dt>
+            <dd>{formatDisplayDate(task.startDate)}</dd>
+          </div>
+          <div>
+            <dt>Напоминание</dt>
+            <dd>{formatReminderLead(task.reminderMinutes)}</dd>
+          </div>
+          <div>
+            <dt>Статус на {formatDisplayDate(selectedDate)}</dt>
+            <dd>{completed ? 'Выполнена' : 'Запланирована'}</dd>
           </div>
         </dl>
 
@@ -53,9 +64,9 @@ export function TaskDetailsPage() {
           <button
             type="button"
             className="button button--primary"
-            onClick={() => changeTaskCompletion(task.id, !task.completed)}
+            onClick={() => changeTaskCompletion(task.id, !completed, selectedDate)}
           >
-            {task.completed ? 'Вернуть в план' : 'Отметить выполненной'}
+            {completed ? 'Вернуть в план' : 'Отметить выполненной'}
           </button>
           <Link className="inline-action-link" to="/">
             ← Назад к расписанию
@@ -63,18 +74,20 @@ export function TaskDetailsPage() {
         </div>
       </section>
 
-      <section className="panel stub-panel">
+      <section className="panel">
         <div className="section-heading">
           <div>
             <p className="eyebrow">РЕГУЛЯРНЫЙ ПОВТОР</p>
             <h2>Правило повторения</h2>
           </div>
         </div>
-        <RepeatRulePreview repeat={task.repeat} taskTitle={task.title} />
-        <p className="stub-text">
-          Заглушка блока редактирования: в следующей версии здесь можно будет изменить время,
-          правило повторения и историю срабатывания напоминаний для этой задачи.
-        </p>
+        <RepeatRulePreview
+          repeat={task.repeat}
+          taskTitle={task.title}
+          startDate={task.startDate}
+          daysOfWeek={task.daysOfWeek}
+          reminderMinutes={task.reminderMinutes}
+        />
       </section>
     </div>
   )

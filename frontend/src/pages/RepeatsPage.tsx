@@ -2,9 +2,11 @@ import { RepeatRulePreview } from '@my-app/ui-library'
 import { Link } from 'react-router-dom'
 
 import { useTasks } from '../context/tasksContext'
+import { formatDisplayDate, getNextOccurrenceDate, getTodayDateString } from '../domain/schedule'
 
 export function RepeatsPage() {
   const { tasks } = useTasks()
+  const today = getTodayDateString()
   const recurringTasks = tasks.filter((task) => task.repeat !== 'none')
 
   return (
@@ -20,29 +22,37 @@ export function RepeatsPage() {
           </Link>
         </div>
 
-        <div className="repeats-grid">
-          {recurringTasks.map((task) => (
-            <div key={task.id} className="repeat-item">
-              <RepeatRulePreview repeat={task.repeat} taskTitle={`${task.time} — ${task.title}`} />
-              <Link className="inline-action-link" to={`/tasks/${task.id}`}>
-                Открыть задачу →
-              </Link>
-            </div>
-          ))}
-        </div>
-      </section>
+        {recurringTasks.length === 0 ? (
+          <p className="stub-text">
+            Повторяющихся задач пока нет. Создайте задачу с повтором, чтобы увидеть её серию.
+          </p>
+        ) : (
+          <div className="repeats-grid">
+            {recurringTasks.map((task) => {
+              const nextDate = getNextOccurrenceDate(task, today)
 
-      <section className="panel stub-panel">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">РАЗДЕЛ В РАЗРАБОТКЕ</p>
-            <h2>Календарь серий и исключения</h2>
+              return (
+                <div key={task.id} className="repeat-item">
+                  <RepeatRulePreview
+                    repeat={task.repeat}
+                    taskTitle={`${task.time} — ${task.title}`}
+                    startDate={task.startDate}
+                    daysOfWeek={task.daysOfWeek}
+                    reminderMinutes={task.reminderMinutes}
+                  />
+                  <div className="repeat-item__footer">
+                    <span className="repeat-item__next">
+                      {nextDate ? `Ближайшее выполнение: ${formatDisplayDate(nextDate)}` : 'Нет ближайших дат'}
+                    </span>
+                    <Link className="inline-action-link" to={`/tasks/${task.id}`}>
+                      Открыть задачу →
+                    </Link>
+                  </div>
+                </div>
+              )
+            })}
           </div>
-        </div>
-        <p className="stub-text">
-          Заглушка страницы управления регулярными повторами: здесь будут отображаться календарная
-          сетка ближайших повторений, пауза серии и пропуск отдельных дат.
-        </p>
+        )}
       </section>
     </div>
   )

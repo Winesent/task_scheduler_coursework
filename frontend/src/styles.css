@@ -405,6 +405,134 @@ select {
   gap: 0.45rem;
 }
 
+.repeat-item__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.repeat-item__next {
+  color: #6f768c;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.date-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.date-toolbar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.date-input {
+  min-height: 40px;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #dfe2eb;
+  border-radius: 10px;
+  background: #fff;
+  color: #252b40;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid #dfe2eb;
+  border-radius: 10px;
+  background: #fff;
+  color: #464d63;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.secondary-button:hover:not(:disabled) {
+  border-color: #c9cbf5;
+  background: #f8f9ff;
+}
+
+.secondary-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.reminder-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  margin-bottom: 1.4rem;
+  padding: 0.95rem 1.15rem;
+  border: 1px solid #c9cbf5;
+  border-radius: 14px;
+  background: #f0f0ff;
+  color: #252b40;
+}
+
+.reminder-banner__content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.9rem;
+}
+
+.reminder-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.notifications-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin-bottom: 1.1rem;
+}
+
+.notifications-status-box {
+  padding: 0.75rem 0.95rem;
+  border: 1px solid #e9ebf2;
+  border-radius: 12px;
+  background: #fafbfe;
+  font-size: 0.9rem;
+}
+
+.permission-note {
+  margin: 0;
+  padding: 0.75rem 0.95rem;
+  border: 1px solid #f0d7a7;
+  border-radius: 12px;
+  background: #fff9ec;
+  color: #7c5617;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.notification-row__meta {
+  margin-top: 0.2rem;
+  color: #6f768c;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
 @media (max-width: 650px) {
   .page-shell {
     width: min(100% - 1.25rem, 1040px);

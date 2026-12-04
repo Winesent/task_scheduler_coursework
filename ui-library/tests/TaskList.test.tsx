@@ -6,10 +6,46 @@ import { TaskList } from '../src/components/TaskList'
 import type { Task } from '../src/types'
 
 const sampleTasks: Task[] = [
-  { id: 'late', title: 'Позвонить врачу', time: '14:30', repeat: 'weekly', completed: false },
-  { id: 'early', title: 'Зарядка', time: '07:15', repeat: 'daily', completed: true },
-  { id: 'middle', title: 'Обед', time: '12:00', repeat: 'none', completed: false },
-  { id: 'same-hour', title: 'Проверить почту', time: '07:45', repeat: 'none', completed: false },
+  {
+    id: 'late',
+    title: 'Позвонить врачу',
+    time: '14:30',
+    startDate: '2026-12-04',
+    repeat: 'weekly',
+    daysOfWeek: [5],
+    reminderMinutes: 15,
+    completed: false,
+  },
+  {
+    id: 'early',
+    title: 'Зарядка',
+    time: '07:15',
+    startDate: '2026-12-01',
+    repeat: 'daily',
+    daysOfWeek: [],
+    reminderMinutes: 0,
+    completed: true,
+  },
+  {
+    id: 'middle',
+    title: 'Обед',
+    time: '12:00',
+    startDate: '2026-12-04',
+    repeat: 'none',
+    daysOfWeek: [],
+    reminderMinutes: 5,
+    completed: false,
+  },
+  {
+    id: 'same-hour',
+    title: 'Проверить почту',
+    time: '07:45',
+    startDate: '2026-12-04',
+    repeat: 'none',
+    daysOfWeek: [],
+    reminderMinutes: 30,
+    completed: false,
+  },
 ]
 
 describe('TaskList', () => {
@@ -36,11 +72,13 @@ describe('TaskList', () => {
     expect(within(groups[0]).getByText('Проверить почту')).toBeInTheDocument()
   })
 
-  test('отображает подпись повтора и визуальное состояние выполненной задачи', () => {
+  test('отображает подпись повтора, напоминания и состояние выполненной задачи', () => {
     const { container } = render(<TaskList tasks={sampleTasks} onTaskCompleteChange={jest.fn()} />)
 
     expect(screen.getByText('Каждый день')).toBeInTheDocument()
     expect(screen.getByText('Раз в неделю')).toBeInTheDocument()
+    expect(screen.getByText('Напомнить вовремя')).toBeInTheDocument()
+    expect(screen.getByText('Напомнить за 15 мин')).toBeInTheDocument()
     expect(container.querySelector('.task-card--completed .task-card__title')).toHaveTextContent('Зарядка')
   })
 
@@ -55,6 +93,6 @@ describe('TaskList', () => {
   test('показывает понятное пустое состояние', () => {
     render(<TaskList tasks={[]} onTaskCompleteChange={jest.fn()} />)
     expect(screen.getByText('Пока нет задач')).toBeInTheDocument()
-    expect(screen.getByText('Добавьте первую задачу с помощью формы выше.')).toBeInTheDocument()
+    expect(screen.getByText('Добавьте первую задачу на этот день или переключите дату.')).toBeInTheDocument()
   })
 })

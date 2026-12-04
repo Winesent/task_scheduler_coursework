@@ -19,13 +19,21 @@ function taskMinutes(time: string): number {
   return hours * 60 + minutes
 }
 
+function formatReminderLabel(reminderMinutes: number): string {
+  if (reminderMinutes <= 0) {
+    return 'Напомнить вовремя'
+  }
+
+  return `Напомнить за ${reminderMinutes} мин`
+}
+
 export function TaskList({ tasks, onTaskCompleteChange }: TaskListProps) {
   if (tasks.length === 0) {
     return (
       <section className="task-list task-list--empty" aria-label="Список задач">
         <span className="empty-icon" aria-hidden="true">☀</span>
         <h2>Пока нет задач</h2>
-        <p>Добавьте первую задачу с помощью формы выше.</p>
+        <p>Добавьте первую задачу на этот день или переключите дату.</p>
       </section>
     )
   }
@@ -70,6 +78,9 @@ export function TaskList({ tasks, onTaskCompleteChange }: TaskListProps) {
                           <span aria-hidden="true">↻</span> {repeatLabels[task.repeat]}
                         </span>
                       )}
+                      <span className="reminder-badge">
+                        <span aria-hidden="true">🔔</span> {formatReminderLabel(task.reminderMinutes)}
+                      </span>
                     </div>
                   </div>
                   <time className="task-card__time" dateTime={task.time}>{task.time}</time>

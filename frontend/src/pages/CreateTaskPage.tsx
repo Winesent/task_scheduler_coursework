@@ -1,12 +1,12 @@
 import { TaskForm } from '@my-app/ui-library'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
 import { useTasks } from '../context/tasksContext'
 
 import type { NewTaskData } from '@my-app/ui-library'
 
 export function CreateTaskPage() {
-  const { addTask } = useTasks()
+  const { addTask, selectedDate, notificationsEnabled, notificationPermission } = useTasks()
   const navigate = useNavigate()
 
   function handleCreateTask(data: NewTaskData) {
@@ -25,20 +25,27 @@ export function CreateTaskPage() {
           </div>
           <span className="heading-symbol" aria-hidden="true">＋</span>
         </div>
-        <TaskForm onSubmit={handleCreateTask} />
+        <TaskForm onSubmit={handleCreateTask} defaultDate={selectedDate} />
       </section>
 
-      <section className="panel stub-panel" aria-label="Настройки уведомления (заглушка)">
+      <section className="panel stub-panel" aria-label="Информация о напоминаниях">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">РАЗДЕЛ В РАЗРАБОТКЕ</p>
-            <h2>Параметры напоминания</h2>
+            <p className="eyebrow">ПЛАНИРОВЩИК НАПОМИНАНИЙ</p>
+            <h2>Как сработает напоминание</h2>
           </div>
         </div>
         <p className="stub-text">
-          Заглушка компонента настройки уведомлений: здесь пользователь сможет выбрать время
-          предварительного напоминания (за 5, 15 или 30 минут), звук и повтор уведомления.
+          Напоминание сработает автоматически за выбранное количество минут до времени задачи.
+          {notificationsEnabled
+            ? notificationPermission === 'granted'
+              ? ' Браузерные уведомления разрешены и активны.'
+              : ' Если браузерные уведомления не разрешены, сработает встроенное уведомление внутри приложения.'
+            : ' Напоминания сейчас отключены в центре уведомлений.'}
         </p>
+        <Link className="inline-action-link" to="/notifications">
+          Перейти в центр уведомлений →
+        </Link>
       </section>
     </div>
   )

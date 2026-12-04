@@ -9,7 +9,7 @@
 Проект организован как монорепозиторий из двух самостоятельных пакетов на TypeScript (ES-модули, `"type": "module"`):
 
 1. **`ui-library/` (`@my-app/ui-library`)** — библиотека переиспользуемых UI-компонентов, типов предметной области и общих стилей для планировщика задач. Собирается в ES-модуль (`dist/index.js`), файл стилей (`dist/index.css`) и файлы деклараций TypeScript (`dist/index.d.ts`).
-2. **`frontend/` (`frontend`)** — основное клиентское веб-приложение (SPA) на React, которое реализует маршрутизацию, управление состоянием задач на день, страницы работы с повторами и уведомлениями, используя компоненты и типы из `@my-app/ui-library`.
+2. **`frontend/` (`frontend`)** — основное клиентское веб-приложение (SPA) на React, которое реализует маршрутизацию, вычисление расписания на выбранный день, сервисы уведомлений и хранения в `localStorage`, управление состоянием задач и страницы работы с повторами и напоминаниями, используя компоненты и типы из `@my-app/ui-library`.
 
 ### Структура папок и файлов
 
@@ -39,12 +39,12 @@ ui-library/
 ├── src/
 │   ├── index.ts                   # Публичная точка входа (экспорт компонентов и типов)
 │   ├── setupTests.ts              # Подключение матчеров @testing-library/jest-dom
-│   ├── types.ts                   # Общие типы: Task, RepeatMode, NewTaskData
+│   ├── types.ts                   # Модели данных: Task, RepeatMode, Weekday, NewTaskData
 │   └── components/
 │       ├── components.css         # Общие стили компонентов библиотеки
 │       ├── NotificationBadge.tsx  # Индикатор статуса и счётчика уведомлений
 │       ├── RepeatRulePreview.tsx  # Карточка предпросмотра правила регулярного повтора
-│       ├── TaskForm.tsx           # Форма создания задачи с валидацией
+│       ├── TaskForm.tsx           # Форма создания задачи (название, время, дата, повтор, дни недели, напоминание)
 │       └── TaskList.tsx           # Список задач с группировкой по часам
 └── tests/
     ├── NotificationBadge.test.tsx # Юнит-тесты для NotificationBadge
@@ -72,24 +72,31 @@ frontend/
 │   ├── App.tsx                    # Корневой компонент с TasksProvider и BrowserRouter
 │   ├── AppRoutes.tsx              # Декларация дерева маршрутов приложения
 │   ├── setupTests.ts              # Настройка окружения тестов (jest-dom, TextEncoder)
-│   ├── styles.css                 # Стили макета, навигации и страниц приложения
+│   ├── styles.css                 # Стили макета, навигации, выбора даты, баннеров и страниц
+│   ├── domain/
+│   │   └── schedule.ts            # Расчёт повторов, фильтрация задач на день, время напоминания
+│   ├── services/
+│   │   ├── storage.ts             # Сервис сохранения задач и настроек уведомлений в localStorage
+│   │   └── notifications.ts       # Планировщик напоминаний (таймеры, Browser Notification API, fallback)
 │   ├── context/
 │   │   ├── tasksContext.ts        # Контекст задач, начальные данные и хук useTasks
-│   │   └── TasksProvider.tsx      # Провайдер состояния списка задач на день
+│   │   └── TasksProvider.tsx      # Провайдер состояния, расписания, хранения и уведомлений
 │   ├── layouts/
-│   │   └── MainLayout.tsx         # Общий каркас страниц (шапка, навигация, Outlet, подвал)
+│   │   └── MainLayout.tsx         # Общий каркас страниц (шапка, навигация, баннер напоминаний, Outlet)
 │   ├── components/
 │   │   ├── AppNavigation.tsx      # Навигационное меню по маршрутам приложения
 │   │   └── DaySummary.tsx         # Сводка дня (прогресс выполнения и статус уведомлений)
 │   └── pages/
-│       ├── TodayPage.tsx          # Главная страница: план на день и список задач
+│       ├── TodayPage.tsx          # Главная страница: выбор даты, сводка и план на день
 │       ├── CreateTaskPage.tsx     # Страница создания новой задачи
 │       ├── TaskDetailsPage.tsx    # Страница карточки задачи (параметризованный маршрут)
-│       ├── RepeatsPage.tsx        # Страница регулярных повторов
-│       ├── NotificationsPage.tsx  # Страница центра уведомлений и настроек
+│       ├── RepeatsPage.tsx        # Страница регулярных повторов и ближайших дат
+│       ├── NotificationsPage.tsx  # Центр уведомлений: разрешения, очередь и журнал срабатываний
 │       └── NotFoundPage.tsx       # Страница ошибки 404
 └── tests/
-    └── App.test.tsx               # Интеграционные тесты маршрутизации и страниц приложения
+    ├── App.test.tsx               # Интеграционные тесты маршрутизации, UC-1 и уведомлений
+    ├── schedule.test.ts           # Юнит-тесты доменной логики расписания и повторов
+    └── notifications.test.ts      # Юнит-тесты сервисов хранения и планировщика напоминаний
 ```
 
 ---
@@ -123,50 +130,89 @@ frontend/
 
 ---
 
-## 3. Разрабатываемые компоненты
+## 3. Модель данных и архитектурные слои
+
+### Модель задачи (`ui-library/src/types.ts`)
+
+- `RepeatMode`: `'none' | 'daily' | 'weekdays' | 'weekly'`
+- `Weekday`: `0 | 1 | 2 | 3 | 4 | 5 | 6` (где `0` — воскресенье, `1` — понедельник, ..., `6` — суббота)
+- `Task`:
+  - `id: string` — уникальный идентификатор задачи;
+  - `title: string` — название задачи;
+  - `time: string` — время выполнения в формате `ЧЧ:ММ` (`00:00–24:00`);
+  - `startDate: string` — дата начала действия задачи/серии в формате `YYYY-MM-DD`;
+  - `repeat: RepeatMode` — режим регулярного повтора;
+  - `daysOfWeek: Weekday[]` — выбранные дни недели (для режимов `weekdays` и `weekly`);
+  - `reminderMinutes: number` — за сколько минут до начала задачи отправлять напоминание (`0`, `5`, `15`, `30`);
+  - `completed: boolean` — флаг выполнения для однократных задач;
+  - `completedDates?: string[]` — список дат (`YYYY-MM-DD`), в которые повторяющаяся задача была выполнена.
+
+### Доменный слой расписания (`frontend/src/domain/schedule.ts`)
+
+Отвечает за развёртывание правил повторов в расписание конкретного дня без побочных эффектов:
+- `isTaskScheduledForDate(task, dateStr)` — проверяет, попадает ли задача на указанную дату с учётом `startDate`, `repeat` и `daysOfWeek` (`none` — только в `startDate`; `daily` — каждый день начиная с `startDate`; `weekdays` и `weekly` — в выбранные дни недели не раньше `startDate`).
+- `getTasksForDate(tasks, dateStr)` — формирует отсортированное по времени расписание на выбранный день с вычислением статуса `completed` для этой конкретной даты через `completedDates`.
+- `getNextOccurrenceDate(task, fromDateStr)` — вычисляет ближайшую дату следующего выполнения повторяющейся задачи.
+- `getReminderTriggerTime(task, dateStr)` — вычисляет точную дату и время срабатывания напоминания как `time - reminderMinutes`.
+
+### Слой сервисов (`frontend/src/services/`)
+
+1. **`storage.ts`** — персистентное хранение в `localStorage`:
+   - `loadTasks` / `saveTasks` — сохранение и восстановление списка задач с валидацией и безопасной нормализацией сохранённых записей;
+   - `loadNotificationSettings` / `saveNotificationSettings` — хранение состояния включения/отключения напоминаний;
+   - `loadFiredNotificationKeys` / `saveFiredNotificationKeys` — защита от повторного срабатывания уже отправленных напоминаний.
+2. **`notifications.ts`** — клиентский планировщик напоминаний:
+   - `getNotificationPermission` / `requestNotificationPermission` — проверка и запрос разрешения Browser Notification API;
+   - `getScheduledRemindersForDate` / `getDueReminders` — построение очереди напоминаний на день и отбор срабатывающих напоминаний в актуальном временном окне;
+   - `scheduleUpcomingReminders` — постановка и очистка таймеров (`setTimeout`) до времени напоминания;
+   - `dispatchReminderNotification` — отправка системного уведомления `new Notification(...)` при статусе `granted` или автоматический fallback во встроенный баннер приложения и журнал (`channel: 'in-app'`) при отказе (`denied`), отсутствии запроса (`default`) или неподдерживаемости API (`unsupported`).
+
+---
+
+## 4. Разрабатываемые компоненты
 
 ### В рамках `ui-library`
 
-- **`TaskForm`** (`src/components/TaskForm.tsx`) — контролируемая форма создания задачи с полями названия, времени (`00:00–24:00`) и режима повтора (`none`, `daily`, `weekdays`, `weekly`), встроенной русскоязычной валидацией и очисткой после отправки.
-- **`TaskList`** (`src/components/TaskList.tsx`) — список задач, сортирующий элементы по возрастанию времени, группирующий их по часам, отображающий чекбоксы выполнения, бейджи повтора и пустое состояние.
+- **`TaskForm`** (`src/components/TaskForm.tsx`) — контролируемая форма создания задачи с полями названия, времени (`00:00–24:00`), даты начала (`startDate`), режима повтора (`none`, `daily`, `weekdays`, `weekly`), выбора дней недели (`daysOfWeek`) и времени напоминания (`reminderMinutes`), встроенной русскоязычной валидацией и очисткой после отправки.
+- **`TaskList`** (`src/components/TaskList.tsx`) — список задач, сортирующий элементы по возрастанию времени, группирующий их по часам, отображающий чекбоксы выполнения, бейджи повтора и времени напоминания, а также пустое состояние.
 - **`NotificationBadge`** (`src/components/NotificationBadge.tsx`) — компактный индикатор состояния напоминаний (включены/отключены) и количества активных уведомлений.
-- **`RepeatRulePreview`** (`src/components/RepeatRulePreview.tsx`) — карточка предпросмотра правила регулярного повтора с текстовым описанием расписания для задачи.
+- **`RepeatRulePreview`** (`src/components/RepeatRulePreview.tsx`) — карточка предпросмотра правила регулярного повтора с отображением даты начала, выбранных дней недели и времени напоминания.
 
 ### В рамках `frontend`
 
-- **`MainLayout`** (`src/layouts/MainLayout.tsx`) — общий каркас всех страниц с шапкой, навигацией, областью вывода дочерних маршрутов (`Outlet`) и подвалом.
+- **`MainLayout`** (`src/layouts/MainLayout.tsx`) — общий каркас страниц с шапкой, индикатором выбранной даты, навигацией, всплывающим баннером сработавших напоминаний, областью вывода дочерних маршрутов (`Outlet`) и подвалом.
 - **`AppNavigation`** (`src/components/AppNavigation.tsx`) — панель ссылок (`NavLink`) для переключения между основными разделами планировщика.
-- **`DaySummary`** (`src/components/DaySummary.tsx`) — сводка прогресса выполнения задач за день с прогресс-баром и индикатором `NotificationBadge`.
-- **`TasksProvider`** (`src/context/TasksProvider.tsx`) — провайдер контекста состояния задач, обеспечивающий единое хранилище задач между всеми страницами приложения.
+- **`DaySummary`** (`src/components/DaySummary.tsx`) — сводка прогресса выполнения задач за выбранный день с прогресс-баром и индикатором `NotificationBadge`.
+- **`TasksProvider`** (`src/context/TasksProvider.tsx`) — провайдер состояния задач и выбранной даты, синхронизирующий данные с `localStorage` и управляющий таймерами и разрешениями сервиса уведомлений.
 - **Страницы (`src/pages/`)**: `TodayPage`, `CreateTaskPage`, `TaskDetailsPage`, `RepeatsPage`, `NotificationsPage`, `NotFoundPage`.
 
 ---
 
-## 4. Структура роутинга
+## 5. Структура роутинга
 
 Маршрутизация настроена с помощью `BrowserRouter`, `Routes` и `Route` в `AppRoutes.tsx`. Все страницы рендерятся внутри вложенного layout-маршрута `MainLayout`:
 
 | Маршрут | Страница / компонент | Вложенность и параметры | Назначение |
 | --- | --- | --- | --- |
-| `/` | `TodayPage` | `index`-маршрут внутри `MainLayout` | Главная страница: сводка дня, расписание задач на сегодня, ссылки на детали |
-| `/tasks/new` | `CreateTaskPage` | Дочерний маршрут внутри `MainLayout` | Страница создания новой задачи и настройки параметров напоминания |
-| `/tasks/:taskId` | `TaskDetailsPage` | Параметризованный маршрут (`:taskId`) внутри `MainLayout` | Карточка конкретной задачи: статус, время, правило повтора, будущие настройки напоминаний |
-| `/repeats` | `RepeatsPage` | Дочерний маршрут внутри `MainLayout` | Список повторяющихся задач и каркас управления регулярными сериями |
-| `/notifications` | `NotificationsPage` | Дочерний маршрут внутри `MainLayout` | Центр напоминаний на день и заглушка настроек браузерных уведомлений |
+| `/` | `TodayPage` | `index`-маршрут внутри `MainLayout` | Главная страница: выбор даты, сводка дня, расписание задач на выбранный день, ссылки на детали |
+| `/tasks/new` | `CreateTaskPage` | Дочерний маршрут внутри `MainLayout` | Страница создания новой задачи с выбором даты, повтора, дней недели и напоминания |
+| `/tasks/:taskId` | `TaskDetailsPage` | Параметризованный маршрут (`:taskId`) внутри `MainLayout` | Карточка конкретной задачи: статус на дату, время, дата начала, правило повтора и напоминание |
+| `/repeats` | `RepeatsPage` | Дочерний маршрут внутри `MainLayout` | Список повторяющихся задач с предпросмотром правил и ближайшей датой выполнения |
+| `/notifications` | `NotificationsPage` | Дочерний маршрут внутри `MainLayout` | Центр напоминаний: статус Browser Notification API, кнопка запроса/тестирования, очередь на сегодня и журнал срабатываний |
 | `*` | `NotFoundPage` | Fallback-маршрут внутри `MainLayout` | Обработка несуществующих адресов (страница 404) |
 
 **Защищённые маршруты:** в рамках первой версии (MVP) приложение работает локально в браузере без серверной авторизации и учётных записей, поэтому маршруты, требующие аутентификации, не предусмотрены.
 
 ---
 
-## 5. Использование библиотеки общих компонентов основным приложением
+## 6. Использование библиотеки общих компонентов основным приложением
 
 1. **Подключение пакета:** `frontend` подключает библиотеку `@my-app/ui-library` через локальную файловую зависимость `"@my-app/ui-library": "file:../ui-library"` в `frontend/package.json`.
 2. **Стили:** в `frontend/src/main.tsx` импортируется собранный файл стилей библиотеки `@my-app/ui-library/style.css`.
 3. **Компоненты и типы:**
    - `TodayPage` импортирует и отображает `TaskList`;
    - `CreateTaskPage` импортирует и отображает `TaskForm`;
-   - `DaySummary` и `NotificationsPage` импортируют и отображают `NotificationBadge`;
-   - `TaskDetailsPage` и `RepeatsPage` импортируют и отображают `RepeatRulePreview` и `NotificationBadge`;
-   - модели `Task`, `NewTaskData` импортируются в `TasksProvider`, `tasksContext` и `DaySummary`.
+   - `DaySummary`, `TaskDetailsPage` и `NotificationsPage` импортируют и отображают `NotificationBadge`;
+   - `TaskDetailsPage` и `RepeatsPage` импортируют и отображают `RepeatRulePreview`;
+   - модели `Task`, `NewTaskData`, `Weekday` импортируются в `domain/schedule.ts`, `services/storage.ts`, `services/notifications.ts`, `TasksProvider`, `tasksContext` и `DaySummary`.
 4. **Тестирование:** в `frontend/jest.config.ts` импорт `@my-app/ui-library` направлен через `moduleNameMapper` на исходный файл `../ui-library/src/index.ts`, а алиасы `react` и `react-dom` — на единый экземпляр React в `frontend/node_modules`, что позволяет запускать интеграционные тесты без дублирования React и до пересборки `dist/`.
